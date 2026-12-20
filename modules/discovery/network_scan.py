@@ -65,6 +65,14 @@ class NetworkScanModule(BaseModule):
                 return
 
             networks = self._parse_csv(csv_path)
+            if not networks:
+                with open(csv_path, encoding="utf-8", errors="replace") as fh:
+                    lines = sum(1 for line in fh if line.strip())
+                self.logger.warning(
+                    f"[!] El CSV de airodump-ng tiene {lines} líneas pero no contiene redes. "
+                    "Si es 2 (solo cabeceras), el adaptador no recibió beacons: "
+                    "comprobar modo monitor, canal y banda (--band abg)."
+                )
             self._fingerprint(networks, f"{prefix}-01.cap")
 
         self.logger.info(f"[+] {len(networks)} redes detectadas.")
@@ -163,21 +171,27 @@ class NetworkScanModule(BaseModule):
     def _parse_csv(self, csv_path: str):
         """
         Parsea el CSV de airodump-ng.
-        El formato tiene dos secciones: APs y Clients, separadas por línea vacía.
+        El formato tiene dos secciones, cada una con su cabecera:
+          - APs:      empieza en la fila "BSSID, First time seen, …"
+          - Clientes: empieza en la fila "Station MAC, First time seen, …"
+        El fichero comienza con una línea vacía y hay líneas vacías entre
+        secciones, por lo que las secciones se delimitan por sus cabeceras
+        (no por las líneas vacías).
         """
         networks = []
         with open(csv_path, encoding="utf-8", errors="replace") as f:
             reader = csv.reader(f)
-            in_ap_section = True
+            in_ap_section = False
             for row in reader:
                 if not row or row[0].strip() == "":
-                    in_ap_section = False
                     continue
-                if row[0].strip().startswith("BSSID"):
-                    continue  # cabecera
-                if not in_ap_section:
-                    break
-                if len(row) < 14:
+                first = row[0].strip()
+                if first == "BSSID":
+                    in_ap_section = True     # cabecera de la sección de APs
+                    continue
+                if first == "Station MAC":
+                    break                    # empieza la sección de clientes
+                if not in_ap_section or len(row) < 14:
                     continue
                 try:
                     bssid    = row[0].strip()
