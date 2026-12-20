@@ -19,12 +19,13 @@ Autor: **Carlos Basulto Pardo**
 6. [Instalación](#instalación)
 7. [Uso](#uso)
 8. [Controles OWISAM implementados](#controles-owisam-implementados)
-9. [Estructura del proyecto](#estructura-del-proyecto)
-10. [Informe de resultados](#informe-de-resultados)
-11. [Resultados de evaluación](#resultados-de-evaluación)
-12. [Notas sobre el adaptador AWUS036AXML](#notas-sobre-el-adaptador-awus036axml)
-13. [Aviso legal](#aviso-legal)
-14. [Licencia](#licencia)
+9. [Catálogo OWISAM y cobertura del proyecto](#catálogo-owisam-y-cobertura-del-proyecto)
+10. [Estructura del proyecto](#estructura-del-proyecto)
+11. [Informe de resultados](#informe-de-resultados)
+12. [Resultados de evaluación](#resultados-de-evaluación)
+13. [Notas sobre el adaptador AWUS036AXML](#notas-sobre-el-adaptador-awus036axml)
+14. [Aviso legal](#aviso-legal)
+15. [Licencia](#licencia)
 
 ---
 
@@ -267,6 +268,111 @@ Analiza el campo RSN Capabilities de los beacons (bits 6 y 7) para determinar si
 
 **OWISAM-TS-005 — Detección de downgrade WPA3→WPA2**
 Detecta dos escenarios: (1) APs en modo transición WPA2/WPA3 con PMF opcional, vulnerables a que un atacante fuerce conexiones con WPA2; (2) presencia de un AP gemelo con el mismo ESSID pero solo WPA2, indicativo de un posible evil twin activo.
+
+---
+
+## Catálogo OWISAM y cobertura del proyecto
+
+La metodología OWISAM agrupa sus controles en **10 categorías**. La siguiente tabla resume los controles principales de cada categoría e indica cuáles cubre OwisamTFM.
+
+> **Nota sobre la nomenclatura.** Los identificadores `TS-xxx` y `AP-xxx` que usa OwisamTFM son propios del proyecto: agrupan los controles por fase de auditoría (*pruebas de seguridad* y *punto de acceso*). La columna «Control OwisamTFM» indica con qué control del proyecto se corresponde cada control de la metodología. En las categorías DI se conserva la numeración original.
+
+Leyenda: ✅ cubierto · ◐ cubierto parcialmente o de forma indirecta · — no cubierto
+
+### DI — Descubrimiento de dispositivos
+
+| Control principal | Cobertura | Control OwisamTFM |
+|---|:---:|---|
+| Descubrimiento activo y pasivo de redes inalámbricas | ✅ | DI-001 (2,4 y 5 GHz) |
+| Identificación de relaciones entre clientes y puntos de acceso | ✅ | DI-002 |
+| Detección de redes ocultas (ESSID no difundido) | — | — |
+| Detección de puntos de acceso no autorizados (*rogue AP*) | ◐ | TS-005 (AP gemelo con el mismo ESSID) |
+
+### FP — Fingerprinting
+
+| Control principal | Cobertura | Control OwisamTFM |
+|---|:---:|---|
+| Identificación del fabricante y modelo del dispositivo | — | — |
+| Identificación de los mecanismos de autenticación y cifrado admitidos | ✅ | TS-001 (análisis del RSN IE) |
+
+### AU — Autenticación
+
+| Control principal | Cobertura | Control OwisamTFM |
+|---|:---:|---|
+| Captura del intercambio de autenticación WPA/WPA2-PSK | ✅ | TS-002 (handshake 4-way) |
+| Obtención de material de ataque PSK sin cliente asociado | ✅ | TS-002b (PMKID) — **nuevo** |
+| WPS habilitado o vulnerable | — | — |
+| Métodos EAP inseguros en redes 802.1X (LEAP, EAP-MD5…) | — | — |
+| Control de acceso basado solo en filtrado MAC | — | — |
+
+### CP — Cifrado y protección de las comunicaciones
+
+| Control principal | Cobertura | Control OwisamTFM |
+|---|:---:|---|
+| Redes abiertas sin cifrado | ✅ | TS-004 |
+| Uso de cifrado débil u obsoleto (WEP, TKIP) | ✅ | TS-001 |
+| Protección de las tramas de gestión (802.11w / PMF) | ✅ | TS-003 — **nuevo** |
+| Degradación de protocolo WPA3 → WPA2 (modo transición) | ✅ | TS-005 — **nuevo** |
+
+### CF — Configuración de la plataforma
+
+| Control principal | Cobertura | Control OwisamTFM |
+|---|:---:|---|
+| ESSID por defecto o que revela información del fabricante u organización | — | — |
+| Configuración por defecto del dispositivo | ◐ | AP-001 (lo recomienda, no lo prueba) |
+| Alcance de la señal más allá del perímetro físico | — | — |
+
+### IF — Infraestructura
+
+| Control principal | Cobertura | Control OwisamTFM |
+|---|:---:|---|
+| Interfaz de administración del AP accesible desde la red inalámbrica | ✅ | AP-001 (Nmap + fingerprint HTTP) |
+| Firmware vulnerable o desactualizado | — | — |
+| Segmentación entre la red inalámbrica y la red cableada | — | — |
+
+### DS — Denegación de servicio
+
+| Control principal | Cobertura | Control OwisamTFM |
+|---|:---:|---|
+| Exposición a ataques de desautenticación/desasociación | ◐ | TS-003 (la ausencia de PMF implica exposición) |
+
+> La herramienta envía desautenticaciones selectivas solo como apoyo a TS-002, y pueden desactivarse con `--no-deauth`. No ejecuta pruebas de denegación de servicio.
+
+### GD — Políticas y directivas
+
+| Control principal | Cobertura | Control OwisamTFM |
+|---|:---:|---|
+| Existencia de políticas de uso, gestión de claves y ciclo de vida | — | — (requiere revisión documental, no es automatizable) |
+
+### CT — Pruebas sobre los clientes inalámbricos
+
+| Control principal | Cobertura | Control OwisamTFM |
+|---|:---:|---|
+| Redes preferidas expuestas en *probe requests* | — | — |
+| Susceptibilidad de los clientes a puntos de acceso falsos (*evil twin*) | ◐ | TS-005 (detección del AP gemelo) |
+
+### HS — Hotspots y portales cautivos
+
+| Control principal | Cobertura | Control OwisamTFM |
+|---|:---:|---|
+| Detección de portales cautivos | ✅ | TS-004 |
+| Evasión del portal cautivo y aislamiento entre clientes | — | — |
+
+### Resumen de cobertura
+
+| Categoría | Controles OwisamTFM |
+|---|---|
+| DI — Descubrimiento | DI-001, DI-002 |
+| FP — Fingerprinting | TS-001 |
+| AU — Autenticación | TS-002, **TS-002b** |
+| CP — Cifrado | TS-001, TS-004, **TS-003**, **TS-005** |
+| CF / IF — Configuración e infraestructura | AP-001 |
+| DS — Denegación de servicio | TS-003 (indirecto) |
+| CT — Clientes | **TS-005** (indirecto) |
+| HS — Hotspots | TS-004 |
+| GD — Políticas | — |
+
+Los **tres controles nuevos** (en negrita) amplían OWISAM con vectores que la metodología original no contempla: el ataque PMKID (Steube, 2018), la protección de tramas de gestión obligatoria en WPA3 (802.11w) y la degradación de WPA3 a WPA2 en modo transición (familia Dragonblood, 2019).
 
 ---
 
