@@ -68,7 +68,7 @@ La solución tiene un doble perfil de uso:
 ```
 ┌─────────────────────────────────────────────────────────┐
 │                        main.py                          │
-│              CLI (argparse) · validación root           │
+│      CLI (argparse) / menú interactivo · root           │
 └────────────────────────┬────────────────────────────────┘
                          │
               ┌──────────▼──────────┐
@@ -184,51 +184,141 @@ requests>=2.31.0
 
 ## Uso
 
-> ⚠️ La herramienta requiere **privilegios de root** para operar el adaptador en modo monitor y enviar tramas de inyección.
+> ⚠️ La herramienta requiere **privilegios de root** para operar el adaptador en modo monitor y enviar tramas de inyección. Úsala solo sobre redes propias o con autorización expresa del titular.
 
-### Auditoría completa (todos los controles OWISAM)
+OwisamTFM se puede usar de dos formas: con el **menú interactivo** (recomendado) o con **argumentos en la línea de comandos** (para scripts y ejecuciones repetidas). Las dos ejecutan el mismo motor y generan el mismo informe.
+
+### Menú interactivo (recomendado)
+
+Basta con lanzar la herramienta sin argumentos:
 
 ```bash
-sudo python main.py --interface wlan1
+sudo python3 main.py
+# o, indicando de antemano la interfaz:
+sudo python3 main.py --menu --interface wlan1
 ```
 
-### Módulo específico
+El menú guía la auditoría en cuatro pasos:
 
-```bash
-# Solo descubrimiento de redes
-sudo python main.py --interface wlan1 --module discovery
+1. **Qué auditar**: auditoría **global** (los 9 controles), **por grupo** (DI, TS o AP) o **por control específico**.
+2. **Interfaz Wi-Fi**: propone las interfaces inalámbricas detectadas.
+3. **Objetivo** (opcional): limitar la auditoría a un AP concreto por BSSID y canal.
+4. **Opciones**: permitir o no las desautenticaciones (solo se pregunta si interviene TS-002), timeout y carpeta de salida.
 
-# Solo verificación de PMF
-sudo python main.py --interface wlan1 --module pmf
+Antes de lanzar la auditoría muestra un resumen con los módulos que se van a ejecutar y pide confirmación. Si se cancela, vuelve al menú principal. Con `0` se vuelve atrás o se sale, y `Ctrl+C` sale en cualquier momento.
 
-# Solo captura de PMKID
-sudo python main.py --interface wlan1 --module pmkid
+Ejemplo: identificar el fabricante y el modelo de los dispositivos del entorno.
+
+```
+ ¿Qué quieres auditar?
+ ──────────────────────────────────────────────────────
+   1) Auditoría global
+      Ejecuta los 9 controles OWISAM
+   2) Por grupo
+      DI (descubrimiento), TS (seguridad) o AP (punto de acceso)
+   3) Por control específico
+      Un único control, p. ej. FP-001 fabricante y modelo
+   0) Salir
+
+ Opción: 3
+
+ Elige un control
+ ──────────────────────────────────────────────────────
+   1) DI-001  Descubrimiento de redes
+   2) DI-002  Enumeración de clientes
+   3) FP-001  Fabricante y modelo de dispositivos
+   4) TS-001  Tipo de cifrado
+   5) TS-002  Captura de handshake WPA2
+   6) TS-002b Captura de PMKID   [nuevo]
+   7) TS-003  Verificación de PMF   [nuevo]
+   8) TS-004  Redes abiertas y portal cautivo
+   9) TS-005  Downgrade WPA3→WPA2 y evil twin   [nuevo]
+  10) AP-001  Panel de administración expuesto
+   0) Volver
+
+ Opción: 3
+ Interfaz Wi-Fi [wlan1]:
+ ¿Limitar la auditoría a un AP concreto? (s/N): n
+ Timeout de capturas activas (s) [60]:
+ Carpeta de salida [output]:
+
+ ══════════════════════════════════════════════════════
+ RESUMEN DE LA AUDITORÍA
+ ══════════════════════════════════════════════════════
+  Selección : FP-001  Fabricante y modelo de dispositivos
+  Interfaz  : wlan1
+  Objetivo  : Todas las redes
+  Deauth    : no aplica (ningún módulo elegido envía desautenticaciones)
+  Timeout   : 60 s
+  Salida    : output/  (sobrescribe el informe anterior)
+  Módulos   :
+     · OWISAM-DI-001   Descubrimiento de redes Wi-Fi
+     · OWISAM-DI-002   Enumeración de clientes asociados
+ ══════════════════════════════════════════════════════
+ ¿Lanzar la auditoría? (S/n): s
 ```
 
-### Objetivo concreto (un AP)
+(En la pantalla real, cada opción del menú lleva debajo una línea de descripción.)
+
+### Selecciones disponibles
+
+Las mismas selecciones del menú se pueden pasar con `--module` (`-m`). `sudo python3 main.py --list` las muestra todas.
+
+| Nivel | `--module` | Qué ejecuta |
+|---|---|---|
+| Global | `full` | Los 9 controles (opción por defecto) |
+| Grupo | `di` | DI-001 y DI-002: redes, clientes, fabricante y modelo |
+| Grupo | `ts` | TS-001 a TS-005: cifrado, handshake, PMKID, PMF, redes abiertas y downgrade |
+| Grupo | `ap` | AP-001: interfaz de administración expuesta |
+| Control | `di001` | DI-001 Descubrimiento de redes (incluye fabricante, modelo y WPS) |
+| Control | `di002` | DI-002 Enumeración de clientes y su fabricante |
+| Control | `fp001` | FP-001 Fabricante y modelo de AP y clientes (lo calculan DI-001 y DI-002) |
+| Control | `ts001` | TS-001 Tipo de cifrado |
+| Control | `ts002` | TS-002 Captura de handshake WPA2 |
+| Control | `ts002b` | TS-002b Captura de PMKID — **nuevo** |
+| Control | `ts003` | TS-003 Verificación de PMF / 802.11w — **nuevo** |
+| Control | `ts004` | TS-004 Redes abiertas y portal cautivo |
+| Control | `ts005` | TS-005 Downgrade WPA3→WPA2 y evil twin — **nuevo** |
+| Control | `ap001` | AP-001 Panel de administración expuesto |
+
+**Dependencias automáticas.** Algunos controles trabajan sobre las redes o los clientes que descubre la fase DI, y la herramienta añade esa fase por sí sola. Así, `ts002b`, `ts004` y `ts005` ejecutan antes DI-001, y `ts002` ejecuta DI-001 y DI-002. El menú marca estos módulos como «añadido por dependencia».
+
+Los nombres de módulo de versiones anteriores (`discovery`, `encryption`, `handshake`, `pmkid`, `pmf`, `open`, `downgrade`, `ap_config`) siguen funcionando como alias.
+
+### Ejemplos por línea de comandos
 
 ```bash
-sudo python main.py --interface wlan1 --bssid AA:BB:CC:DD:EE:FF --channel 6
-```
+# Auditoría completa
+sudo python3 main.py --interface wlan1
 
-### Modo pasivo (sin tramas de desautenticación)
+# Un grupo: todas las pruebas de seguridad
+sudo python3 main.py -i wlan1 --module ts
 
-```bash
-sudo python main.py --interface wlan1 --no-deauth
+# Un control: fabricante y modelo de los dispositivos
+sudo python3 main.py -i wlan1 --module fp001
+
+# Un control: verificación de PMF
+sudo python3 main.py -i wlan1 --module ts003
+
+# Objetivo concreto (un AP)
+sudo python3 main.py -i wlan1 --bssid AA:BB:CC:DD:EE:FF --channel 6
+
+# Modo pasivo (sin tramas de desautenticación)
+sudo python3 main.py -i wlan1 --no-deauth
 ```
 
 ### Todas las opciones
 
 ```
-usage: main.py [-h] --interface INTERFACE
-               [--module {discovery,encryption,handshake,pmkid,pmf,open,downgrade,ap_config,full}]
-               [--bssid BSSID] [--channel CHANNEL]
-               [--timeout TIMEOUT] [--output-dir OUTPUT_DIR]
-               [--no-deauth]
+usage: main.py [-h] [--menu] [--list] [--interface INTERFACE] [--module MÓDULO]
+               [--bssid BSSID] [--channel CHANNEL] [--timeout TIMEOUT]
+               [--output-dir OUTPUT_DIR] [--no-deauth]
 
 Opciones:
-  --interface, -i   Interfaz Wi-Fi en modo monitor (ej. wlan1)   [obligatorio]
-  --module, -m      Módulo a ejecutar (default: full)
+  --menu            Abre el menú interactivo (por defecto si no hay argumentos)
+  --list            Muestra los módulos seleccionables y sale
+  --interface, -i   Interfaz Wi-Fi (ej. wlan1)   [obligatorio fuera del menú]
+  --module, -m      full | di | ts | ap | di001 … ap001 | fp001   (default: full)
   --bssid, -b       BSSID del AP objetivo (filtra a una red)
   --channel, -c     Canal del AP objetivo
   --timeout, -t     Timeout en segundos para capturas activas (default: 60)
@@ -444,7 +534,8 @@ OwisamTFM/
 │
 ├── core/
 │   ├── engine.py                     # Orquestador: ciclo completo de auditoría
-│   ├── pipeline.py                   # Construcción dinámica del pipeline de módulos
+│   ├── pipeline.py                   # Selecciones (global/grupo/control) y dependencias entre módulos
+│   ├── menu.py                       # Menú interactivo (sudo python3 main.py)
 │   ├── base_module.py                # Clase base abstracta para módulos OWISAM
 │   └── exceptions.py                 # Excepciones personalizadas
 │
