@@ -4,7 +4,7 @@ OWISAM-DI-001 — Descubrimiento de redes Wi-Fi (2.4 GHz y 5 GHz).
 
 Usa airodump-ng para escanear el entorno y clasifica las redes
 según su protocolo de seguridad (OPN, WEP, WPA2, WPA3-SAE).
-El AWUS036AXML (RTL8812AU) soporta ambas bandas simultáneamente.
+El AWUS036AXML (RTL8812BU) soporta ambas bandas simultáneamente (2.4 GHz y 5 GHz, 802.11ac).
 """
 
 import csv
@@ -50,7 +50,11 @@ class NetworkScanModule(BaseModule):
 
             csv_path = f"{prefix}-01.csv"
             if not os.path.exists(csv_path):
-                self.logger.warning("[!] No se generó el CSV de airodump-ng.")
+                self.logger.warning(
+                    "[!] No se generó el CSV de airodump-ng. "
+                    "Verificar que el adaptador está en modo monitor y soporta --band abg. "
+                    "Para RTL8812BU: sudo airmon-ng start wlan1"
+                )
                 return
 
             networks = self._parse_csv(csv_path)

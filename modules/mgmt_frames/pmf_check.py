@@ -29,9 +29,12 @@ class PMFCheckModule(BaseModule):
     control_id = "OWISAM-TS-003"
     name       = "Verificación de PMF (802.11w)"
 
-    # Bits RSN Capabilities
-    PMF_CAPABLE  = 0x0080   # bit 7
-    PMF_REQUIRED = 0x0040   # bit 6
+    # Bits RSN Capabilities (IEEE 802.11-2020, Table 9-151)
+    # RSN Capabilities es un campo de 2 bytes; los bits se numeran desde 0 (LSB).
+    # bit 6 = Management Frame Protection Required (MFPR)
+    # bit 7 = Management Frame Protection Capable (MFPC)
+    PMF_CAPABLE  = 0x0080   # bit 7: AP anuncia soporte de PMF
+    PMF_REQUIRED = 0x0040   # bit 6: AP exige PMF a todos los clientes
 
     def run(self):
         if not SCAPY_OK:

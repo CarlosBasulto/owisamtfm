@@ -9,7 +9,7 @@ Para cada red WPA2-PSK con clientes activos:
   4. Guarda el archivo .cap en output/.
 
 Nota AWUS036AXML: la inyección de paquetes requiere modo monitor
-y driver con soporte nl80211 (rtl8812au-dkms en Kali).
+y driver con soporte nl80211 (rtl88x2bu-dkms en Kali).
 """
 
 import os

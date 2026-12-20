@@ -3,20 +3,23 @@ config/settings.py
 Configuración global de OwisamTFM.
 Adapta los paths y timeouts a tu entorno si es necesario.
 
-Adaptador recomendado: AWUS036AXML (Realtek RTL8812AU)
-  - Compatible con Kali Linux y Windows 11 (con driver externo)
+Adaptador recomendado: AWUS036AXML (Realtek RTL8812BU)
+  - Compatible con Kali Linux (driver rtl88x2bu-dkms)
   - Soporta modo monitor e inyección en 2.4 GHz y 5 GHz (802.11ac)
-  - En Windows 11: instalar driver v1030.6.1030.2021 de Alfa Network
-    y usar wlanapi o Acrylic Wi-Fi; la captura activa requiere Kali.
+  - En Windows 11: el modo monitor no está disponible de forma nativa;
+    usar Kali en WSL2 con USB passthrough (usbipd-win) o máquina virtual.
+  - Instalación en Kali: sudo apt install rtl88x2bu-dkms
+  - NOTA: no confundir con RTL8812AU (chip del modelo AWUS036ACH).
 """
 
 import os
 
 # ── Adaptador ──────────────────────────────────────────────────────────────
-# Chipset Realtek RTL8812AU  (AWUS036AXML)
-# En Kali: sudo apt install realtek-rtl88xxau-dkms
+# Chipset Realtek RTL8812BU  (AWUS036AXML)
+# En Kali: sudo apt install rtl88x2bu-dkms
 # Comprobación: iw dev | grep -A1 "Interface wlan1"
-ADAPTER_CHIPSET = "RTL8812AU"
+ADAPTER_CHIPSET = "RTL8812BU"
+ADAPTER_MODEL   = "AWUS036AXML"
 ADAPTER_BANDS   = ["2.4GHz", "5GHz"]
 
 # ── Timeouts (segundos) ────────────────────────────────────────────────────
@@ -45,6 +48,11 @@ INPUT_DIR   = os.path.join(BASE_DIR, "input")
 # ── Informe ────────────────────────────────────────────────────────────────
 REPORT_JSON = "results.json"
 REPORT_TXT  = "results.txt"
+
+# ── Controles OWISAM implementados ────────────────────────────────────────
+# Denominador para el cálculo de cobertura. Actualizar si se añaden módulos.
+# DI-001, DI-002, TS-001, TS-002, TS-002b, TS-003, TS-004, TS-005, AP-001
+TOTAL_CONTROLS = 9
 
 # ── Umbrales de riesgo ─────────────────────────────────────────────────────
 RISK_LEVELS = {

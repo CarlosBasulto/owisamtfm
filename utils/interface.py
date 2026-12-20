@@ -2,8 +2,8 @@
 utils/interface.py
 Gestión del adaptador Wi-Fi y modo monitor.
 
-Compatible con AWUS036AXML (RTL8812AU):
-  - Kali Linux: usa airmon-ng (requiere driver rtl8812au-dkms).
+Compatible con AWUS036AXML (RTL8812BU):
+  - Kali Linux: usa airmon-ng (requiere driver rtl88x2bu-dkms).
   - Windows 11: modo monitor no disponible nativamente; requiere
     Kali en WSL2 con USB passthrough o máquina virtual dedicada.
 """

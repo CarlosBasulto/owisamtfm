@@ -5,6 +5,7 @@ OWISAM-TS-001 (Adaptado) — Evaluación del tipo de cifrado.
 Analiza los beacons capturados para determinar el protocolo de cada red:
 OPN, WEP, WPA2-PSK, WPA2-Enterprise, WPA3-SAE, modo transición WPA2/WPA3.
 Usa Scapy para inspección directa de los campos RSN IE y SSID.
+Adaptador: AWUS036AXML (RTL8812BU) con driver rtl88x2bu-dkms.
 """
 
 import os
@@ -106,6 +107,10 @@ class CipherCheckModule(BaseModule):
 
             security, detail = self._classify(cap_info, rsn)
             seen[bssid] = True
+            # Añadir red al informe si no está ya (puede que DI-001 no la haya añadido)
+            from models.network import WiFiNetwork
+            net = WiFiNetwork(bssid=bssid, essid=essid, channel=0, security=security)
+            self.report.add_network(net)
             self._report_finding(bssid, essid, security, detail)
 
     # ──────────────────────────────────────────────────────────────────────
@@ -138,9 +143,10 @@ class CipherCheckModule(BaseModule):
             offset += 4
 
         # Determinar protocolo
-        has_sae  = b"\x00\x0f\xac\x08" in akm_suites
-        has_psk  = b"\x00\x0f\xac\x02" in akm_suites
+        has_sae   = b"\x00\x0f\xac\x08" in akm_suites
+        has_psk   = b"\x00\x0f\xac\x02" in akm_suites
         has_8021x = b"\x00\x0f\xac\x01" in akm_suites
+        has_owe   = b"\x00\x0f\xac\x12" in akm_suites  # OWE (RFC 8110)
 
         if has_sae and has_psk:
             proto  = "WPA3-Transición"
@@ -151,6 +157,9 @@ class CipherCheckModule(BaseModule):
         elif has_8021x:
             proto  = "WPA2-Enterprise"
             detail = "Autenticación 802.1X. Verificar configuración EAP y certificados."
+        elif has_owe:
+            proto  = "OWE"
+            detail = "Opportunistic Wireless Encryption. Red abierta con cifrado por cliente, sin autenticación."
         elif has_psk:
             proto  = "WPA2-PSK"
             detail = "WPA2 Personal. Vulnerable a captura de handshake y PMKID."
@@ -169,6 +178,7 @@ class CipherCheckModule(BaseModule):
             "WPA2-Enterprise":  "BAJO",
             "WPA3-SAE":         "INFO",
             "WPA3-Transición":  "MEDIO",
+            "OWE":              "BAJO",   # cifrado sin autenticación
         }
         severity = severity_map.get(security, "INFO")
         self.add_finding(
