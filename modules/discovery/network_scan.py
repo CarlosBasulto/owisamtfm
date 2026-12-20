@@ -5,6 +5,11 @@ OWISAM-DI-001 — Descubrimiento de redes Wi-Fi (2.4 GHz y 5 GHz).
 Usa airodump-ng para escanear el entorno y clasifica las redes
 según su protocolo de seguridad (OPN, WEP, WPA2, WPA3-SAE).
 El AWUS036AXML (RTL8812BU) soporta ambas bandas simultáneamente (2.4 GHz y 5 GHz, 802.11ac).
+
+Fingerprinting pasivo del dispositivo (sin asociarse a la red):
+  - Fabricante: OUI del BSSID contra la base de datos IEEE (utils/oui.py).
+  - Modelo: atributos del WPS IE en beacons y probe responses (utils/wps.py).
+  - Si el AP anuncia WPS, se registra también como hallazgo.
 """
 
 import csv
@@ -15,6 +20,8 @@ import tempfile
 from core.base_module import BaseModule
 from models.network import WiFiNetwork
 from config.settings import AIRODUMP_NG, TIMEOUT_SCAN
+from utils.oui import lookup_vendor
+from utils.wps import extract_wps_from_pcap, SCAPY_OK
 
 
 class NetworkScanModule(BaseModule):
@@ -28,7 +35,7 @@ class NetworkScanModule(BaseModule):
             prefix = os.path.join(tmpdir, "scan")
             cmd = [
                 AIRODUMP_NG,
-                "--output-format", "csv",
+                "--output-format", "csv,pcap",   # pcap: WPS IE para fingerprinting
                 "--write", prefix,
                 "--band", "abg",   # 2.4 GHz + 5 GHz
             ]
@@ -58,14 +65,16 @@ class NetworkScanModule(BaseModule):
                 return
 
             networks = self._parse_csv(csv_path)
+            self._fingerprint(networks, f"{prefix}-01.cap")
 
         self.logger.info(f"[+] {len(networks)} redes detectadas.")
         for net in networks:
             self.logger.info(
                 f"    {net.bssid}  ch:{net.channel:<3}  "
-                f"{net.security:<12}  {net.essid}"
+                f"{net.security:<12}  {net.essid:<24}  {net.device_label}"
             )
             self.report.add_network(net)
+            self._device_findings(net)
             # Clasificar hallazgo según cifrado
             if net.security in ("OPN", ""):
                 self.add_finding(
@@ -90,6 +99,65 @@ class NetworkScanModule(BaseModule):
                     f"Red detectada con cifrado {net.security}.",
                     network=net.bssid,
                 )
+
+    # ──────────────────────────────────────────────────────────────────────
+    def _fingerprint(self, networks, pcap_path: str):
+        """Añade fabricante (OUI) y modelo/atributos WPS a cada red."""
+        wps_by_bssid = {}
+        if not SCAPY_OK:
+            self.logger.warning("[!] Scapy no disponible: solo se identificará el fabricante (OUI).")
+        elif os.path.exists(pcap_path):
+            wps_by_bssid = extract_wps_from_pcap(pcap_path)
+        else:
+            self.logger.warning("[!] No se generó el pcap: solo se identificará el fabricante (OUI).")
+
+        for net in networks:
+            net.vendor = lookup_vendor(net.bssid)
+            wps = wps_by_bssid.get(net.bssid.upper(), {})
+            if wps:
+                net.wps = wps
+                net.model = " ".join(
+                    p for p in (wps.get("model_name"), wps.get("model_number")) if p
+                )
+
+        identified = sum(1 for n in networks if n.device_label)
+        self.logger.info(
+            f"[*] Fingerprinting: {identified}/{len(networks)} dispositivos identificados, "
+            f"{sum(1 for n in networks if n.model)} con modelo, "
+            f"{sum(1 for n in networks if n.wps)} con WPS."
+        )
+
+    def _device_findings(self, net: WiFiNetwork):
+        """Hallazgos derivados de la identificación del dispositivo."""
+        if net.model or net.wps.get("serial_number"):
+            exposed = [f"{label}: {net.wps[key]}" for key, label in (
+                ("manufacturer",  "fabricante"),
+                ("model_name",    "modelo"),
+                ("model_number",  "nº de modelo"),
+                ("device_name",   "nombre"),
+                ("serial_number", "nº de serie"),
+            ) if net.wps.get(key)]
+            self.add_finding(
+                "BAJO",
+                f"Modelo del AP expuesto: {net.essid} → {net.device_label}",
+                f"El AP {net.bssid} difunde en claro su identidad en el WPS IE "
+                f"({'; '.join(exposed)}). Permite buscar vulnerabilidades y "
+                "credenciales por defecto conocidas para ese modelo exacto.",
+                network=net.bssid,
+            )
+
+        if net.wps:
+            locked = net.wps.get("ap_setup_locked")
+            state  = net.wps.get("wps_state", "estado desconocido")
+            self.add_finding(
+                "BAJO" if locked else "MEDIO",
+                f"WPS habilitado: {net.essid}",
+                f"El AP {net.bssid} anuncia WPS ({state}"
+                f"{', PIN bloqueado' if locked else ''}). WPS por PIN es vulnerable a "
+                "fuerza bruta y a Pixie Dust en muchas implementaciones. "
+                "Recomendación: desactivar WPS.",
+                network=net.bssid,
+            )
 
     # ──────────────────────────────────────────────────────────────────────
     def _parse_csv(self, csv_path: str):

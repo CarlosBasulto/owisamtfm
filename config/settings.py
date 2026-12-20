@@ -40,6 +40,16 @@ HCXPCAPNGTOOL  = "hcxpcapngtool"
 KISMET          = "kismet"
 NMAP            = "nmap"
 
+# ── Base de datos de fabricantes (OUI) ────────────────────────────────────
+# Se usa la primera que exista. En Kali: sudo apt install ieee-data
+OUI_DB_PATHS = [
+    "/usr/share/ieee-data/oui.txt",
+    "/var/lib/ieee-data/oui.txt",
+    "/usr/share/nmap/nmap-mac-prefixes",
+    "/usr/share/aircrack-ng/airodump-ng-oui.txt",
+    "/usr/share/wireshark/manuf",
+]
+
 # ── Directorios ────────────────────────────────────────────────────────────
 BASE_DIR    = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUTPUT_DIR  = os.path.join(BASE_DIR, "output")

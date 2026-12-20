@@ -4,6 +4,10 @@ OWISAM-DI-002 — Enumeración de clientes asociados a puntos de acceso.
 
 Reutiliza la captura CSV de airodump-ng (sección Clients) para
 identificar dispositivos activos en cada red detectada.
+
+Fingerprinting: el fabricante de cada cliente se obtiene del OUI de su MAC
+(utils/oui.py). Las MACs administradas localmente se marcan como aleatorias,
+ya que la aleatorización por privacidad impide conocer el fabricante.
 """
 
 import csv
@@ -11,9 +15,11 @@ import os
 import time
 import subprocess
 import tempfile
+from collections import Counter
 from core.base_module import BaseModule
 from models.client import WiFiClient
 from config.settings import AIRODUMP_NG, TIMEOUT_SCAN
+from utils.oui import lookup_vendor, RANDOM_MAC_LABEL
 
 
 class ClientEnumModule(BaseModule):
@@ -61,21 +67,27 @@ class ClientEnumModule(BaseModule):
         # Asociar clientes a sus redes
         net_by_bssid = {n.bssid.upper(): n for n in networks}
         for client in clients:
+            client.vendor = lookup_vendor(client.mac)
             net = net_by_bssid.get(client.associated_bssid.upper())
             label = net.essid if net else client.associated_bssid
             self.logger.info(
-                f"    Cliente {client.mac}  →  {label}"
+                f"    Cliente {client.mac}  →  {label:<24}  {client.vendor or 'fabricante desconocido'}"
             )
             self.report.add_client(client)
 
         self.logger.info(f"[+] {len(clients)} clientes detectados.")
         if clients:
+            vendors = Counter(c.vendor or "Desconocido" for c in clients)
+            breakdown = ", ".join(f"{v} ({n})" for v, n in vendors.most_common())
+            randomized = vendors.get(RANDOM_MAC_LABEL, 0)
             self.add_finding(
                 "INFO",
                 f"{len(clients)} cliente(s) activo(s) identificados",
                 "Se han detectado dispositivos asociados a puntos de acceso "
                 "en el entorno. Esta información es útil para ataques dirigidos "
-                "de captura de handshake.",
+                f"de captura de handshake. Fabricantes: {breakdown}. "
+                f"{randomized} cliente(s) usan MAC aleatoria, lo que impide "
+                "identificar su fabricante.",
             )
 
     # ──────────────────────────────────────────────────────────────────────

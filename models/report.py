@@ -145,11 +145,15 @@ class AuditReport:
             "[REDES DETECTADAS]",
         ]
         for net in self.networks:
-            lines.append(f"  {net.bssid}  ch:{net.channel:<3}  {net.security:<18}  {net.essid}")
+            device = f"  [{net.device_label}]" if net.device_label else ""
+            wps    = "  WPS" if net.wps else ""
+            lines.append(f"  {net.bssid}  ch:{net.channel:<3}  {net.security:<18}  "
+                         f"{net.essid}{device}{wps}")
 
         lines += ["", "[CLIENTES]"]
         for cli in self.clients:
-            lines.append(f"  {cli.mac}  →  {cli.associated_bssid}")
+            vendor = f"  [{cli.vendor}]" if cli.vendor else ""
+            lines.append(f"  {cli.mac}  →  {cli.associated_bssid}{vendor}")
 
         lines += ["", "[HALLAZGOS]"]
         for f in sorted(self.findings, key=lambda x: x.severity_score, reverse=True):

@@ -8,6 +8,7 @@ class WiFiClient:
     associated_bssid: str
     signal:           int = -100
     probes:           list = None
+    vendor:           str = ""   # fabricante según el OUI (o "MAC aleatoria")
 
     def __post_init__(self):
         if self.probes is None:

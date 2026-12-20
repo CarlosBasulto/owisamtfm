@@ -137,8 +137,8 @@ Herramientas externas orquestadas:
 sudo apt update
 sudo apt install -y realtek-rtl88xxau-dkms
 
-# Herramientas de auditoría
-sudo apt install -y aircrack-ng hcxdumptool hcxtools nmap
+# Herramientas de auditoría (ieee-data: base de fabricantes OUI)
+sudo apt install -y aircrack-ng hcxdumptool hcxtools nmap ieee-data
 
 # Dependencias Python
 pip3 install scapy requests --break-system-packages
@@ -248,8 +248,8 @@ Ctrl + Shift + P → Tasks: Run Task → Run OwisamTFM
 
 | ID | Descripción | Estado | Herramienta principal |
 |----|-------------|--------|-----------------------|
-| OWISAM-DI-001 | Descubrimiento de redes (2,4 / 5 GHz) | Mantenido | airodump-ng |
-| OWISAM-DI-002 | Enumeración de clientes asociados | Mantenido | airodump-ng |
+| OWISAM-DI-001 | Descubrimiento de redes (2,4 / 5 GHz), fabricante y modelo del AP, WPS | Mantenido | airodump-ng + Scapy (WPS IE) + base OUI |
+| OWISAM-DI-002 | Enumeración de clientes asociados y su fabricante | Mantenido | airodump-ng + base OUI |
 | OWISAM-TS-001 | Evaluación del tipo de cifrado (OPN / WEP / WPA2 / WPA3) | Adaptado | airodump-ng + Scapy (RSN IE) |
 | OWISAM-TS-002 | Captura de handshake WPA2 4-way | Adaptado | aireplay-ng + aircrack-ng |
 | OWISAM-TS-002b | Captura de PMKID sin cliente activo | **Nuevo** | hcxdumptool + hcxpcapngtool |
@@ -292,7 +292,7 @@ Leyenda: ✅ cubierto · ◐ cubierto parcialmente o de forma indirecta · — n
 
 | Control principal | Cobertura | Control OwisamTFM |
 |---|:---:|---|
-| Identificación del fabricante y modelo del dispositivo | ◐ | AP-001 (marca/firmware por firmas en el HTML del panel; no usa el OUI de la MAC ni identifica el modelo) |
+| Identificación del fabricante y modelo del dispositivo | ✅ | DI-001 (fabricante por el OUI del BSSID y modelo por el WPS IE), DI-002 (fabricante de los clientes y detección de MAC aleatorias), AP-001 (firmas en el HTML del panel) |
 | Identificación de los mecanismos de autenticación y cifrado admitidos | ✅ | TS-001 (análisis del RSN IE) |
 
 ### AU — Autenticación
@@ -301,7 +301,7 @@ Leyenda: ✅ cubierto · ◐ cubierto parcialmente o de forma indirecta · — n
 |---|:---:|---|
 | Captura del intercambio de autenticación WPA/WPA2-PSK | ✅ | TS-002 (handshake 4-way) |
 | Obtención de material de ataque PSK sin cliente asociado | ✅ | TS-002b (PMKID) — **nuevo** |
-| WPS habilitado o vulnerable | — | — |
+| WPS habilitado o vulnerable | ◐ | DI-001 (detecta WPS activo y si el PIN está bloqueado; no ataca el PIN) |
 | Métodos EAP inseguros en redes 802.1X (LEAP, EAP-MD5…) | — | — |
 | Control de acceso basado solo en filtrado MAC | — | — |
 
@@ -363,8 +363,8 @@ Leyenda: ✅ cubierto · ◐ cubierto parcialmente o de forma indirecta · — n
 | Categoría | Controles OwisamTFM |
 |---|---|
 | DI — Descubrimiento | DI-001, DI-002 |
-| FP — Fingerprinting | TS-001, AP-001 (parcial) |
-| AU — Autenticación | TS-002, **TS-002b** |
+| FP — Fingerprinting | DI-001, DI-002, TS-001, AP-001 |
+| AU — Autenticación | TS-002, **TS-002b**, DI-001 (detección de WPS) |
 | CP — Cifrado | TS-001, TS-004, **TS-003**, **TS-005** |
 | CF / IF — Configuración e infraestructura | AP-001 |
 | DS — Denegación de servicio | TS-003 (indirecto) |
@@ -402,6 +402,8 @@ OwisamTFM/
 ├── utils/
 │   ├── logger.py                     # Logging centralizado
 │   ├── interface.py                  # Gestión del adaptador y modo monitor (airmon-ng / iw)
+│   ├── oui.py                        # Fabricante por OUI de la MAC + detección de MAC aleatoria
+│   ├── wps.py                        # Extracción de fabricante/modelo del WPS IE (Scapy)
 │   ├── subprocess_runner.py          # Ejecución segura de herramientas externas con timeout
 │   └── validators.py                 # Validación de MACs, canales e interfaces
 │
