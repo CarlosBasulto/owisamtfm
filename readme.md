@@ -292,7 +292,7 @@ Leyenda: ✅ cubierto · ◐ cubierto parcialmente o de forma indirecta · — n
 
 | Control principal | Cobertura | Control OwisamTFM |
 |---|:---:|---|
-| Identificación del fabricante y modelo del dispositivo | — | — |
+| Identificación del fabricante y modelo del dispositivo | ◐ | AP-001 (marca/firmware por firmas en el HTML del panel; no usa el OUI de la MAC ni identifica el modelo) |
 | Identificación de los mecanismos de autenticación y cifrado admitidos | ✅ | TS-001 (análisis del RSN IE) |
 
 ### AU — Autenticación
@@ -363,7 +363,7 @@ Leyenda: ✅ cubierto · ◐ cubierto parcialmente o de forma indirecta · — n
 | Categoría | Controles OwisamTFM |
 |---|---|
 | DI — Descubrimiento | DI-001, DI-002 |
-| FP — Fingerprinting | TS-001 |
+| FP — Fingerprinting | TS-001, AP-001 (parcial) |
 | AU — Autenticación | TS-002, **TS-002b** |
 | CP — Cifrado | TS-001, TS-004, **TS-003**, **TS-005** |
 | CF / IF — Configuración e infraestructura | AP-001 |
