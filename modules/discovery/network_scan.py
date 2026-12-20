@@ -20,7 +20,7 @@ import tempfile
 from core.base_module import BaseModule
 from models.network import WiFiNetwork
 from config.settings import AIRODUMP_NG, TIMEOUT_SCAN
-from utils.oui import lookup_vendor
+from utils.oui import lookup_ap_vendor, is_identified
 from utils.wps import extract_wps_from_pcap, SCAPY_OK
 
 
@@ -77,33 +77,46 @@ class NetworkScanModule(BaseModule):
 
         self.logger.info(f"[+] {len(networks)} redes detectadas.")
         for net in networks:
+            name = net.essid or "(ESSID oculto)"
             self.logger.info(
                 f"    {net.bssid}  ch:{net.channel:<3}  "
-                f"{net.security:<12}  {net.essid:<24}  {net.device_label}"
+                f"{net.security or '¿?':<12}  {name:<24}  {net.device_label}"
             )
             self.report.add_network(net)
             self._device_findings(net)
-            # Clasificar hallazgo según cifrado
-            if net.security in ("OPN", ""):
+            # Clasificar hallazgo según cifrado.
+            # airodump-ng escribe "OPN" para las redes abiertas; un campo vacío
+            # significa que no se capturó ningún beacon con la información de
+            # seguridad (p. ej. AP visto solo por tráfico de datos), no que esté abierta.
+            if net.security == "OPN":
                 self.add_finding(
                     "ALTO",
-                    f"Red abierta detectada: {net.essid}",
-                    f"La red '{net.essid}' ({net.bssid}) no usa cifrado. "
+                    f"Red abierta detectada: {name}",
+                    f"La red '{name}' ({net.bssid}) no usa cifrado. "
                     "Cualquier cliente en rango puede capturar el tráfico.",
+                    network=net.bssid,
+                )
+            elif not net.security:
+                self.add_finding(
+                    "INFO",
+                    f"Seguridad no determinada: {name}",
+                    f"No se capturó ningún beacon de {net.bssid} durante el escaneo, "
+                    "por lo que se desconoce su cifrado. Repetir con más tiempo o "
+                    "fijando su canal.",
                     network=net.bssid,
                 )
             elif "WEP" in net.security:
                 self.add_finding(
                     "CRITICO",
-                    f"Cifrado WEP obsoleto: {net.essid}",
-                    f"La red '{net.essid}' usa WEP, roto desde 2001. "
+                    f"Cifrado WEP obsoleto: {name}",
+                    f"La red '{name}' usa WEP, roto desde 2001. "
                     "La clave puede recuperarse en minutos.",
                     network=net.bssid,
                 )
             else:
                 self.add_finding(
                     "INFO",
-                    f"Red {net.security}: {net.essid}",
+                    f"Red {net.security}: {name}",
                     f"Red detectada con cifrado {net.security}.",
                     network=net.bssid,
                 )
@@ -119,16 +132,17 @@ class NetworkScanModule(BaseModule):
         else:
             self.logger.warning("[!] No se generó el pcap: solo se identificará el fabricante (OUI).")
 
+        scan_bssids = [n.bssid for n in networks]
         for net in networks:
-            net.vendor = lookup_vendor(net.bssid)
+            net.vendor = lookup_ap_vendor(net.bssid, scan_bssids)
             wps = wps_by_bssid.get(net.bssid.upper(), {})
             if wps:
                 net.wps = wps
-                net.model = " ".join(
-                    p for p in (wps.get("model_name"), wps.get("model_number")) if p
-                )
+                name, number = wps.get("model_name", ""), wps.get("model_number", "")
+                # Evitar repeticiones del tipo "ZXHN Fxxxx Fxxxx"
+                net.model = name if number and number in name else " ".join(p for p in (name, number) if p)
 
-        identified = sum(1 for n in networks if n.device_label)
+        identified = sum(1 for n in networks if is_identified(n.vendor) or n.wps.get("manufacturer"))
         self.logger.info(
             f"[*] Fingerprinting: {identified}/{len(networks)} dispositivos identificados, "
             f"{sum(1 for n in networks if n.model)} con modelo, "
@@ -147,7 +161,7 @@ class NetworkScanModule(BaseModule):
             ) if net.wps.get(key)]
             self.add_finding(
                 "BAJO",
-                f"Modelo del AP expuesto: {net.essid} → {net.device_label}",
+                f"Modelo del AP expuesto: {net.essid or '(ESSID oculto)'} → {net.device_label}",
                 f"El AP {net.bssid} difunde en claro su identidad en el WPS IE "
                 f"({'; '.join(exposed)}). Permite buscar vulnerabilidades y "
                 "credenciales por defecto conocidas para ese modelo exacto.",
@@ -159,7 +173,7 @@ class NetworkScanModule(BaseModule):
             state  = net.wps.get("wps_state", "estado desconocido")
             self.add_finding(
                 "BAJO" if locked else "MEDIO",
-                f"WPS habilitado: {net.essid}",
+                f"WPS habilitado: {net.essid or '(ESSID oculto)'}",
                 f"El AP {net.bssid} anuncia WPS ({state}"
                 f"{', PIN bloqueado' if locked else ''}). WPS por PIN es vulnerable a "
                 "fuerza bruta y a Pixie Dust en muchas implementaciones. "

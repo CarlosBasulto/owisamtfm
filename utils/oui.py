@@ -109,6 +109,49 @@ def lookup_vendor(mac: str) -> str:
     return _load().get(oui, "")
 
 
+VIRTUAL_BSSID_LABEL = "BSSID virtual"
+
+
+def _octets(mac: str) -> list:
+    return mac.upper().replace("-", ":").split(":")
+
+
+def lookup_ap_vendor(bssid: str, scan_bssids: list) -> str:
+    """
+    Fabricante de un punto de acceso.
+
+    Un BSSID administrado localmente en un AP no suele ser una MAC aleatoria,
+    sino un BSSID virtual: el router lo deriva de su MAC real para anunciar
+    redes adicionales (invitados, bandas, mesh), activando el bit U/L y
+    variando algún octeto. Ejemplos reales:
+        38:06:E6:54:0E:CB (Arcadyan)  →  A2:06:E6:54:0E:CF  (virtual)
+        D8:9A:0D:81:6C:49             →  DA:9A:0D:91:6C:49  (virtual)
+
+    Se busca en el mismo escaneo un BSSID global "hermano" que coincida en
+    los octetos 2-3 y en al menos 2 de los octetos 4-6, y se hereda su
+    fabricante. Si no hay hermano, se marca como BSSID virtual.
+    """
+    if not is_locally_administered(bssid):
+        return lookup_vendor(bssid)
+
+    own = _octets(bssid)
+    if len(own) == 6:
+        for other in scan_bssids:
+            cand = _octets(other)
+            if len(cand) != 6 or is_locally_administered(other):
+                continue
+            if cand[1:3] == own[1:3] and sum(a == b for a, b in zip(cand[3:], own[3:])) >= 2:
+                vendor = lookup_vendor(other)
+                if vendor:
+                    return f"{vendor} (BSSID virtual de {other.upper()})"
+    return f"{VIRTUAL_BSSID_LABEL} (fabricante no determinable)"
+
+
+def is_identified(vendor: str) -> bool:
+    """True si la etiqueta corresponde a un fabricante real."""
+    return bool(vendor) and vendor != RANDOM_MAC_LABEL and not vendor.startswith(VIRTUAL_BSSID_LABEL)
+
+
 def db_source() -> str:
     """Ruta de la base OUI cargada ("" si ninguna)."""
     _load()
